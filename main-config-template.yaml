@@ -1,0 +1,91 @@
+# 日本家宽自动保鲜主配置（只导入一次）
+# 使用前改两处：机场订阅占位符和日本池托管链接占位符，保留引号。
+# 之后机场和日本池都由客户端按 interval 自动拉取，不用再手动换文件。
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+ipv6: false
+dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  nameserver:
+    - https://8.8.8.8/dns-query#家宽出口
+    - https://1.1.1.1/dns-query#家宽出口
+  proxy-server-nameserver:
+    - 223.5.5.5
+    - 8.8.8.8
+  default-nameserver:
+    - 223.5.5.5
+
+proxy-providers:
+  airport:
+    type: http
+    url: "<AIRPORT_SUB_URL>"
+    interval: 86400
+    proxy: DIRECT
+    path: ./airport.yaml
+    health-check:
+      enable: true
+      url: "https://1.1.1.1/cdn-cgi/trace"
+      expected-status: 200
+      interval: 180
+  jphome:
+    type: http
+    url: "<JP_POOL_URL>"
+    interval: 21600
+    proxy: "前置"
+    path: ./jphome.yaml
+    override:
+      dialer-proxy: "前置"
+    health-check:
+      enable: true
+      url: "https://1.1.1.1/cdn-cgi/trace"
+      expected-status: 200
+      interval: 180
+
+proxy-groups:
+  - name: "前置"
+    type: url-test
+    url: "https://1.1.1.1/cdn-cgi/trace"
+    expected-status: 200
+    interval: 180
+    tolerance: 80
+    lazy: false
+    use:
+      - airport
+  - name: "家宽出口"
+    type: url-test
+    url: "https://1.1.1.1/cdn-cgi/trace"
+    expected-status: 200
+    interval: 180
+    tolerance: 80
+    lazy: false
+    use:
+      - jphome
+  - name: "日本家宽手动"
+    type: select
+    use:
+      - jphome
+  - name: "总出口"
+    type: fallback
+    url: "https://1.1.1.1/cdn-cgi/trace"
+    expected-status: 200
+    interval: 180
+    lazy: false
+    proxies:
+      - "家宽出口"
+      - "前置"
+      - REJECT
+  - name: "节点选择"
+    type: select
+    proxies:
+      - "家宽出口"
+      - "日本家宽手动"
+      - "总出口"
+      - "前置"
+
+rules:
+  - MATCH,节点选择
